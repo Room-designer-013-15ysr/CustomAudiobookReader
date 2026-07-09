@@ -1,0 +1,53 @@
+name: iOS Cloud Builder
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch: # Allows you to manually trigger the build from the Actions tab
+
+jobs:
+  build:
+    runs-on: macos-14 # Uses Apple Silicon (M1/M2) cloud runners for fast compilation
+    
+    steps:
+      # Step 1: Pull your files into the cloud virtual machine
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # Step 2: Set up the correct directories for an IPA bundle
+      - name: Create App Structure
+        run: |
+          mkdir -p Payload/CustomAudiobookReader.app
+
+      # Step 3: Find and compile all .swift files into a single machine-code executable
+      - name: Compile Swift Source
+        run: |
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          
+          swiftc -target arm64-apple-ios15.0 \
+            -sdk "$SDK_PATH" \
+            $(find . -name "*.swift" ! -path "*/.*") \
+            -o Payload/CustomAudiobookReader.app/CustomAudiobookReader
+
+      # Step 4: Inject the required configuration properties
+      - name: Copy App Configuration
+        run: |
+          if [ -f "Info.plist" ]; then
+            cp Info.plist Payload/CustomAudiobookReader.app/Info.plist
+          else
+            echo "ERROR: Info.plist not found in the root directory!"
+            exit 1
+          fi
+
+      # Step 5: Compress the Payload into an installable .ipa file
+      - name: Package IPA Bundle
+        run: |
+          zip -r CustomAudiobookReader.ipa Payload
+
+      # Step 6: Make the final .ipa downloadable from your GitHub interface
+      - name: Upload Finished Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CustomAudiobookReader-Build
+          path: CustomAudiobookReader.ipa
+          retention-days: 5
